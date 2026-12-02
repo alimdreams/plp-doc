@@ -1,0 +1,8 @@
+{
+  "label": "Arquitectura",
+  "position": 5,
+  "link": {
+    "type": "generated-index",
+    "description": "Cómo está organizado el código y cómo fluyen los datos entre el navegador, el BFF y la API."
+  }
+}

@@ -1,0 +1,85 @@
+.header {
+  margin: 0 0 2rem;
+  padding: 1.25rem 1.5rem;
+  border: 1px solid #c9dafc;
+  border-radius: 16px;
+  background: #eff5ff;
+  color: #23252e;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  font-size: 0.9rem;
+}
+
+.step {
+  font-weight: 700;
+  color: #2556f0;
+}
+
+.time {
+  color: #23252e;
+}
+
+.level {
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  background: #e1fe2f;
+  color: #23252e;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.track {
+  margin: 0.9rem 0 1rem;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #ffffff;
+}
+
+.fill {
+  height: 100%;
+  border-radius: 999px;
+  background: #2556f0;
+  transition: width 0.3s ease;
+}
+
+.label {
+  margin: 0 0 0.35rem;
+  font-weight: 700;
+}
+
+.objectives {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.objectives li {
+  margin: 0.2rem 0;
+}
+
+:global([data-theme='dark']) .header {
+  border-color: #2e3a52;
+  background: #23252e;
+  color: #eff5ff;
+}
+
+:global([data-theme='dark']) .step {
+  color: #8fb0ff;
+}
+
+:global([data-theme='dark']) .time {
+  color: #eff5ff;
+}
+
+:global([data-theme='dark']) .track {
+  background: #171920;
+}
+
+:global([data-theme='dark']) .fill {
+  background: #3773fa;
+}

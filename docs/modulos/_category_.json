@@ -1,0 +1,9 @@
+{
+  "label": "Módulos",
+  "position": 7,
+  "link": {
+    "type": "generated-index",
+    "slug": "/modulos",
+    "description": "Un documento por módulo SpecKit (001 a 046), agrupado por área funcional."
+  }
+}

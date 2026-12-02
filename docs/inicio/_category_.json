@@ -1,0 +1,9 @@
+{
+  "label": "Guía de inicio",
+  "position": 4,
+  "link": {
+    "type": "generated-index",
+    "slug": "/inicio",
+    "description": "Todo lo necesario para instalar, configurar y ejecutar el front end de PLP en tu equipo, y para orientarte en el código."
+  }
+}

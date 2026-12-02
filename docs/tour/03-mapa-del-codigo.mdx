@@ -1,0 +1,157 @@
+---
+id: 03-mapa-del-codigo
+title: "03. Mapa del código"
+sidebar_position: 3
+description: Las carpetas del front end, sus capas y un recorrido de la página de inicio desde la ruta hasta el servidor.
+pagination_next: tour/04-viaje-de-una-peticion
+---
+
+import TourHeader from '@site/src/components/Tour/TourHeader';
+import TourNext from '@site/src/components/Tour/TourNext';
+import Checkpoint from '@site/src/components/Tour/Checkpoint';
+
+<TourHeader
+  step={3}
+  total={10}
+  minutes={12}
+  level="Básico"
+  objectives={[
+    "Ubicar cada carpeta de primer nivel y su responsabilidad",
+    "Seguir la página de inicio desde su ruta hasta sus datos",
+    "Distinguir código de servidor y código de cliente",
+  ]}
+/>
+
+# Mapa del código
+
+Antes de abrir un archivo, conviene saber dónde vive cada cosa. La guía completa está en [Estructura del proyecto](/docs/inicio/estructura-del-proyecto); aquí tienes el mapa mínimo.
+
+## Carpetas de primer nivel
+
+| Carpeta o archivo | Qué contiene |
+|---|---|
+| `app/` | Rutas de Next.js: páginas, diseños, rutas de servidor (`api/`) y pruebas de ruta. |
+| `features/` | Módulos por dominio: subastas, sesión, perfil, inicio, blog y más. |
+| `core/` | Infraestructura compartida: cliente HTTP, autenticación, tiempo real, analítica. |
+| `shared/` | Componentes y utilidades transversales, como `shared/components/page-container`. |
+| `components/ui/` | Primitivas visuales: botón, diálogo, pestañas, selector, esqueleto. |
+| `e2e/` | Pruebas de extremo a extremo con Playwright. |
+| `specs/` | Especificaciones de cada módulo, numeradas (`specs/046-preferencias-subasta`). |
+| `proxy.ts` | Guardas de ruta que se ejecutan antes de renderizar. Se ve en la parada 05. |
+
+Dentro de `features/` se repite una forma. Por ejemplo, `features/auctions/` tiene `components/`, `hooks/`, `lib/`, `realtime/`, `server/` y `__tests__/`. Cuando sepas leer un módulo, sabrás leer todos.
+
+```mermaid
+flowchart TD
+  R["app: rutas y diseños"] --> F["features: módulos de dominio"]
+  F --> C["core: cliente HTTP, auth, tiempo real"]
+  F --> S["shared: componentes comunes"]
+  S --> U["components/ui: primitivas"]
+  C --> B["Backend REST"]
+```
+
+:::info Regla de dependencias
+Las rutas en `app/` componen features. Los features usan `core` y `shared`. Lo habitual es que `core` no dependa de ningún feature. Si ves la dirección contraria, pregúntate si la pieza pertenece realmente a `core`.
+:::
+
+## Recorrido: la página de inicio
+
+La página de inicio es el mejor punto de partida porque reúne casi todas las capas. Empieza en la ruta:
+
+```tsx title="app/(public)/page.tsx" {1-12,34,43-49}
+import { Suspense } from "react";
+import { SITE_URL } from "@core/site-config";
+import {
+  fetchHomeData,
+  HeroBanner,
+  AuctionsSection,
+  CategoryTabs,
+  RegisterCta,
+  BrandsSection,
+  AccountActivationHandler,
+  HomeVisibilityRevalidation,
+} from "@/features/home";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+  title: "Pasa la Posta — Subastas online en Perú",
+  description:
+    "Participá en subastas online en Perú: productos destacados, subastas múltiples y a sobre cerrado en Pasa la Posta.",
+  alternates: {
+    canonical: SITE_URL,
+  },
+  openGraph: {
+    title: "Pasa la Posta — Subastas online en Perú",
+    description:
+      "Participá en subastas online en Perú: productos destacados, subastas múltiples y a sobre cerrado en Pasa la Posta.",
+    url: SITE_URL,
+    siteName: "Pasa la Posta",
+    locale: "es_PE",
+    type: "website",
+  },
+};
+
+export default async function Home() {
+  const homeData = await fetchHomeData();
+
+  return (
+    <div className="mx-auto flex max-w-[1344px] flex-col gap-12 px-4 py-8">
+      <Suspense fallback={null}>
+        <AccountActivationHandler />
+      </Suspense>
+      <HomeVisibilityRevalidation />
+
+      <HeroBanner state={homeData.banners} />
+      <CategoryTabs categoriesState={homeData.categories} />
+      <AuctionsSection kind="auctions" state={homeData.featured} />
+      <AuctionsSection kind="multiple" state={homeData.multiple} />
+      <AuctionsSection kind="sealed" state={homeData.sealed} />
+      <RegisterCta state={homeData.register} />
+      <BrandsSection state={homeData.companies} />
+    </div>
+  );
+}
+```
+
+Lo que importa aquí:
+
+1. **La ruta es un servidor**. `Home` es una función `async` sin `"use client"`: se ejecuta en el servidor y no envía su código al navegador.
+2. **Los datos llegan en una sola llamada**. `fetchHomeData()` (en `features/home/client.ts`) devuelve un objeto con una entrada por sección: `banners`, `categories`, `featured`, `multiple`, `sealed`, `register` y `companies`.
+3. **Cada sección es un componente reutilizable**. `AuctionsSection` se monta tres veces con un `kind` distinto.
+
+Ahora, el componente de sección. Recibe un `SectionState` y decide qué pintar:
+
+```tsx title="features/home/components/auctions-section.tsx" {1-6}
+export function AuctionsSection({ kind, state }: AuctionsSectionProps) {
+  if (state.status === "loading") {
+    return <SectionSkeleton />;
+  }
+
+  if (state.status === "error") {
+    return (
+      <p role="alert" className="text-sm text-destructive">
+        No pudimos cargar esta sección de subastas en este momento.
+      </p>
+    );
+  }
+
+  if (state.status === "empty" || state.data.items.length === 0) {
+    return null;
+  }
+```
+
+El patrón `SectionState` (carga, error, vacío y éxito) se repite en toda la aplicación. Con él, cada sección decide su propio estado sin que la página tenga que conocer los detalles.
+
+Por último, la capa de datos: `fetchHomeData` llama al cliente HTTP de `core/http-client.ts`, que es el único punto que habla con el backend. Verás ese recorrido completo en la parada 04.
+
+<Checkpoint question="Si la sección de subastas destacadas falla al cargar, ¿qué ve el visitante y quién decide qué mostrar?">
+
+`AuctionsSection` recibe `state.status === "error"` y pinta el mensaje de error dentro de esa sección. La página no se rompe: cada sección decide su estado. Por eso el patrón `SectionState` aísla los fallos.
+
+</Checkpoint>
+
+<TourNext
+  to="/docs/tour/04-viaje-de-una-peticion"
+  title="04. El viaje de una petición"
+  summary="Seguir una petición real, desde la ficha de una subasta hasta la respuesta del backend y la caché."
+/>

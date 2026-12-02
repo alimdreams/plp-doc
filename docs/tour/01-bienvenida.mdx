@@ -1,0 +1,92 @@
+---
+id: 01-bienvenida
+title: "01. Bienvenida a Pasa la Posta"
+sidebar_position: 1
+description: Qué es Pasa la Posta, qué hace el front end y qué tecnologías lo componen.
+pagination_next: tour/02-levantar-el-proyecto
+---
+
+import TourHeader from '@site/src/components/Tour/TourHeader';
+import TourNext from '@site/src/components/Tour/TourNext';
+import Checkpoint from '@site/src/components/Tour/Checkpoint';
+
+<TourHeader
+  step={1}
+  total={10}
+  minutes={8}
+  level="Básico"
+  objectives={[
+    "Explicar qué es Pasa la Posta y qué tipos de subasta ofrece",
+    "Describir qué responsabilidades tiene el front end",
+    "Reconocer el stack tecnológico principal",
+  ]}
+/>
+
+# Bienvenida a Pasa la Posta
+
+## Qué es Pasa la Posta
+
+Pasa la Posta es una empresa peruana de **subastas en línea**. La web pública se presenta con el título «Pasa la Posta — Subastas online en Perú» y ofrece productos destacados, subastas múltiples y subastas a sobre cerrado.
+
+Si quieres el contexto de negocio antes de seguir, lee [Qué es Pasa la Posta](/docs/negocio/que-es-pasa-la-posta) y [Tipos de subasta](/docs/negocio/tipos-de-subasta). Aquí basta con saber que hay tres formas principales de participar:
+
+- **Subasta en línea**: pujas en tiempo real o antes de la subasta, según la modalidad.
+- **Subasta a sobre cerrado**: cada participante envía una oferta sin ver las demás.
+- **Subasta múltiple**: una sala con varios lotes.
+
+## Qué hace el front end
+
+El repositorio `plp-fend` es la aplicación web que ve el visitante. Se encarga de:
+
+- Mostrar el catálogo, las fichas de subasta y las salas en vivo.
+- Gestionar la sesión, el perfil y los formularios.
+- Llamar a la API REST del backend para leer y escribir datos.
+
+El front end **no es dueño de los datos**. Las subastas, las pujas y los saldos viven en el backend. El front end pide esos datos con el cliente HTTP de `core/http-client.ts`, que siempre devuelve un resultado tipado y nunca lanza una excepción no controlada.
+
+Además, la aplicación expone sus propias rutas de servidor en `app/api`. Por ejemplo, `app/api/auth/session/route.ts` responde al encabezado con la sesión del visitante, sin revelar nunca el token.
+
+## Las zonas de la aplicación
+
+La carpeta `app/` usa **grupos de rutas** de Next.js. Los paréntesis no forman parte de la URL; solo agrupan páginas que comparten diseño.
+
+| Grupo | Para qué sirve | Ejemplo |
+|---|---|---|
+| `(public)` | Páginas abiertas a cualquiera | `app/(public)/subastas/[uid]/page.tsx` |
+| `(admin)` | Área privada: perfil y mis subastas | `app/(admin)/admin/mis-subastas/page.tsx` |
+| `(standalone)` | Páginas a pantalla completa, sin la cabecera pública | `app/(standalone)/en-vivo/[uid]/` |
+| `api` | Rutas de servidor propias de la aplicación | `app/api/auth/session/route.ts` |
+
+## Stack tecnológico
+
+| Pieza | Tecnología | Versión en `package.json` |
+|---|---|---|
+| Framework | Next.js | 16.3.6 |
+| Interfaz | React | 19.2.8 |
+| Lenguaje | TypeScript | con `tsconfig.json` |
+| Estilos | Tailwind CSS | ^4 |
+| Datos del servidor en el cliente | TanStack Query | ^5.103.2 |
+| Estado de cliente | Zustand | ^5.0.15 |
+| Formularios | React Hook Form y Zod | ^7.88.0 y ^4.6.5 |
+| Pruebas unitarias | Vitest y Testing Library | ^5.0.1 y ^16.3.3 |
+| Pruebas E2E | Playwright | ^1.63.0 |
+
+:::tip Lee la guía de la versión de Next.js
+El archivo `AGENTS.md` del proyecto advierte que esta versión de Next.js tiene cambios importantes frente a versiones anteriores. Antes de escribir código de rutas, caché o servidor, consulta la documentación incluida en `node_modules/next/dist/docs`.
+:::
+
+:::info Dónde encaja la documentación
+El tour explica el código. Si buscas el detalle de cada pieza, las páginas de **Arquitectura** y **Módulos** profundizan en cada una. Las paradas 05, 06 y 07 enlazan directamente a ellas.
+:::
+
+<Checkpoint question="¿Quién es dueño de los datos de una subasta: el front end o el backend?">
+
+El backend. El front end los lee y los escribe mediante la API REST, a través del cliente HTTP de `core/http-client.ts`. Por eso, en la mayoría de paradas verás una llamada a `httpClient` antes de cualquier pantalla.
+
+</Checkpoint>
+
+<TourNext
+  to="/docs/tour/02-levantar-el-proyecto"
+  title="02. Levantar el proyecto"
+  summary="Instalar los requisitos, configurar las variables de entorno y arrancar la aplicación en tu equipo."
+/>

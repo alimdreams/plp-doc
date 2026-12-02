@@ -1,0 +1,72 @@
+---
+id: index
+title: Tour guiado
+sidebar_position: 0
+description: Un recorrido por el front end de Pasa la Posta, parada a parada, para entender el proyecto completo siguiendo el orden en que conviene aprenderlo.
+pagination_next: tour/01-bienvenida
+---
+
+import TourNext from '@site/src/components/Tour/TourNext';
+
+# Tour guiado del front end
+
+Este tour es una **ruta de aprendizaje**: diez paradas que puedes seguir en orden, como una visita guiada. Cada parada explica una parte del front end de Pasa la Posta, muestra código real del repositorio `plp-fend` y termina con una comprobación para verificar que lo has entendido.
+
+Si ya conoces el proyecto, puedes saltar a la parada que necesites. Si es tu primera semana, sigue el orden: cada parada usa conceptos que aparecen en las anteriores.
+
+## Para quién es
+
+- Para desarrolladores front end que se incorporan al equipo.
+- Para quien revisa un cambio y necesita ubicarse rápido en el código.
+- No requiere conocer el negocio de antemano. La primera parada lo resume.
+
+Se asume que conoces React y TypeScript. Next.js, TanStack Query o Zustand se explican en el recorrido cuando aparecen.
+
+## Mapa del recorrido
+
+```mermaid
+flowchart LR
+  S0["Tour guiado"] --> S1["01 Bienvenida"]
+  S1 --> S2["02 Levantar el proyecto"]
+  S2 --> S3["03 Mapa del código"]
+  S3 --> S4["04 Viaje de una petición"]
+  S4 --> S5["05 Sesión y autenticación"]
+  S5 --> S6["06 Subasta en tiempo real"]
+  S6 --> S7["07 Estado, datos y formularios"]
+  S7 --> S8["08 UI y estilos"]
+  S8 --> S9["09 Pruebas y calidad"]
+  S9 --> S10["10 Tu primer cambio"]
+```
+
+## Paradas
+
+| Parada | Tema | Minutos | Nivel |
+|---|---|---|---|
+| 01 | Bienvenida: qué es Pasa la Posta y qué hace el front end | 8 | Básico |
+| 02 | Levantar el proyecto en tu equipo | 15 | Básico |
+| 03 | Mapa del código: carpetas y capas | 12 | Básico |
+| 04 | Viaje de una petición: de la URL a la respuesta | 20 | Intermedio |
+| 05 | Sesión y autenticación | 15 | Intermedio |
+| 06 | Una subasta en tiempo real | 15 | Avanzado |
+| 07 | Estado, datos y formularios | 15 | Intermedio |
+| 08 | UI y estilos | 10 | Intermedio |
+| 09 | Pruebas y calidad | 15 | Intermedio |
+| 10 | Tu primer cambio | 30 | Intermedio |
+
+## Tiempo total
+
+Son unos **155 minutos de lectura** (algo menos de tres horas). La parada 02 y la práctica de la parada 10 requieren tiempo extra en tu terminal.
+
+:::tip Cómo seguirlo
+Abre el repositorio `plp-fend` en tu editor mientras lees. Cuando una parada cite un archivo, ábrelo y busca la línea. Leer el código con el texto delante aprieta mucho más que leer solo el texto.
+:::
+
+:::info Qué no cubre el tour
+El tour no describe cada pantalla ni cada endpoint del backend. Para eso están los módulos de la sección **Módulos** y las páginas de **Arquitectura**, a las que enlazan las paradas.
+:::
+
+<TourNext
+  to="/docs/tour/01-bienvenida"
+  title="01. Bienvenida a Pasa la Posta"
+  summary="Qué es la empresa, qué hace el front end y con qué tecnologías está construido."
+/>

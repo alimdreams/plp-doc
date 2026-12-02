@@ -1,0 +1,77 @@
+.checkpoint {
+  margin: 1.5rem 0;
+  border: 1px solid #c9dafc;
+  border-left: 6px solid #e1fe2f;
+  border-radius: 12px;
+  background: #eff5ff;
+  color: #23252e;
+  overflow: hidden;
+}
+
+.summary {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.9rem 1.1rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+.summary::-webkit-details-marker {
+  display: none;
+}
+
+.summary::after {
+  content: '+';
+  float: right;
+  margin-top: -1.6rem;
+  font-size: 1.4rem;
+  font-weight: 700;
+  color: #2556f0;
+}
+
+.checkpoint[open] .summary::after {
+  content: '−';
+}
+
+.label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #2556f0;
+}
+
+.question {
+  font-weight: 600;
+}
+
+.answer {
+  padding: 0 1.1rem 1rem;
+  border-top: 1px solid #c9dafc;
+  padding-top: 0.9rem;
+}
+
+.answer > :first-child {
+  margin-top: 0;
+}
+
+.answer > :last-child {
+  margin-bottom: 0;
+}
+
+:global([data-theme='dark']) .checkpoint {
+  border-color: #2e3a52;
+  border-left-color: #e1fe2f;
+  background: #23252e;
+  color: #eff5ff;
+}
+
+:global([data-theme='dark']) .label,
+:global([data-theme='dark']) .summary::after {
+  color: #8fb0ff;
+}
+
+:global([data-theme='dark']) .answer {
+  border-top-color: #2e3a52;
+}

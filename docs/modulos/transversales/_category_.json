@@ -1,0 +1,9 @@
+{
+  "label": "Transversales y calidad",
+  "position": 5,
+  "link": {
+    "type": "generated-index",
+    "slug": "/modulos/transversales",
+    "description": "Paridad visual, analítica, revalidación, 404, convenciones, animaciones y SEO sin JavaScript."
+  }
+}

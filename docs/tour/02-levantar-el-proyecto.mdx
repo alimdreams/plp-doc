@@ -1,0 +1,86 @@
+---
+id: 02-levantar-el-proyecto
+title: "02. Levantar el proyecto"
+sidebar_position: 2
+description: Ruta corta para instalar, configurar y arrancar plp-fend en tu equipo, con los scripts que usarás cada día.
+pagination_next: tour/03-mapa-del-codigo
+---
+
+import TourHeader from '@site/src/components/Tour/TourHeader';
+import TourNext from '@site/src/components/Tour/TourNext';
+import Checkpoint from '@site/src/components/Tour/Checkpoint';
+
+<TourHeader
+  step={2}
+  total={10}
+  minutes={15}
+  level="Básico"
+  objectives={[
+    "Instalar los requisitos del proyecto",
+    "Configurar las variables de entorno sin exponer secretos",
+    "Arrancar la aplicación y ejecutar lint y pruebas",
+  ]}
+/>
+
+# Levantar el proyecto
+
+Esta parada es una ruta corta. El detalle completo vive en la guía de inicio; aquí solo recorres los pasos en orden.
+
+```mermaid
+flowchart LR
+  A["Requisitos"] --> B["Variables de entorno"]
+  B --> C["Instalar dependencias"]
+  C --> D["Arrancar con dev"]
+  D --> E["Lint y pruebas"]
+```
+
+## 1. Requisitos
+
+Empieza por [Requisitos e instalación](/docs/inicio/requisitos-e-instalacion). Allí se indican las herramientas necesarias y cómo instalar las dependencias del repositorio.
+
+## 2. Variables de entorno
+
+Las variables se leen del entorno del proceso. La más importante para el arranque es `NEXT_PUBLIC_API_URL`: el cliente HTTP la necesita para construir todas las peticiones al backend. Si falta, lanza un error explícito al hacer la primera llamada.
+
+Lee el detalle de cada variable en [Variables de entorno](/docs/inicio/variables-de-entorno).
+
+:::caution No copies valores reales
+Los valores reales de un entorno no van en la documentación, en un commit ni en una captura. Pídelos al responsable del proyecto y guárdalos en tu copia local.
+:::
+
+## 3. Scripts de uso diario
+
+Estos son los scripts de `package.json` que usarás a diario:
+
+```json title="package.json (fragmento de scripts)"
+{
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "test:e2e": "playwright test"
+  }
+}
+```
+
+Para el día a día, `dev`, `lint` y `test` cubren casi todo. `build` y `test:e2e` son más pesados: úsalos antes de subir un cambio importante. El flujo completo está en [Scripts y flujo diario](/docs/inicio/scripts-y-flujo-diario).
+
+:::tip Empieza con `test:watch`
+Mientras programas, `vitest` en modo observación vuelve a ejecutar solo las pruebas afectadas por cada cambio. Te da realimentación en segundos.
+:::
+
+<Checkpoint question="¿Qué variable necesita el cliente HTTP para llegar al backend y qué pasa si falta?">
+
+`NEXT_PUBLIC_API_URL`. Si no está configurada, `resolveBaseUrl` en `core/http-client.ts` lanza un error con el mensaje «NEXT_PUBLIC_API_URL is not configured». Es el primer síntoma que verás si el entorno está incompleto.
+
+</Checkpoint>
+
+<TourNext
+  to="/docs/tour/03-mapa-del-codigo"
+  title="03. Mapa del código"
+  summary="Qué hay en cada carpeta y cómo se recorre la página de inicio, de la ruta al servidor."
+/>

@@ -1,0 +1,48 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 2.5rem 0 1rem;
+  padding: 1.5rem;
+  border-radius: 16px;
+  background: #2556f0;
+  color: #ffffff;
+  text-decoration: none;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.card:hover,
+.card:focus-visible {
+  color: #ffffff;
+  text-decoration: none;
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px rgba(37, 86, 240, 0.25);
+}
+
+.kicker {
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #e1fe2f;
+}
+
+.title {
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.summary {
+  font-size: 0.95rem;
+  opacity: 0.92;
+}
+
+.cta {
+  margin-top: 0.4rem;
+  font-weight: 600;
+}
+
+:global([data-theme='dark']) .card {
+  background: #1d44c4;
+}

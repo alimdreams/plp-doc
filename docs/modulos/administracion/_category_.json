@@ -1,0 +1,9 @@
+{
+  "label": "Administración (área de usuario)",
+  "position": 4,
+  "link": {
+    "type": "generated-index",
+    "slug": "/modulos/administracion",
+    "description": "Perfil, estado de cuenta, recargas, recuperos, facturación, mis subastas y favoritos."
+  }
+}

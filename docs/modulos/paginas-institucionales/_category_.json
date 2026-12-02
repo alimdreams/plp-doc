@@ -1,0 +1,9 @@
+{
+  "label": "Páginas institucionales",
+  "position": 1,
+  "link": {
+    "type": "generated-index",
+    "slug": "/modulos/paginas-institucionales",
+    "description": "Páginas públicas e institucionales del sitio."
+  }
+}
