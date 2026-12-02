@@ -1,0 +1,145 @@
+---
+id: 09-pruebas-y-calidad
+title: "09. Pruebas y calidad"
+sidebar_position: 9
+description: TDD estricto, las pruebas unitarias y de componente con Vitest y Testing Library, y los flujos de extremo a extremo con Playwright.
+pagination_next: tour/10-tu-primer-cambio
+---
+
+import TourHeader from '@site/src/components/Tour/TourHeader';
+import TourNext from '@site/src/components/Tour/TourNext';
+import Checkpoint from '@site/src/components/Tour/Checkpoint';
+
+<TourHeader
+  step={9}
+  total={10}
+  minutes={15}
+  level="Intermedio"
+  objectives={[
+    "Explicar el enfoque TDD que exige la constitución del proyecto",
+    "Leer una prueba unitaria real y entender qué valida",
+    "Distinguir cuándo escribir una prueba de componente y cuándo una E2E",
+  ]}
+/>
+
+# Pruebas y calidad
+
+En Pasa la Posta las pruebas no son un trámite al final. La constitución del proyecto establece **TDD estricto**: los tests unitarios se escriben primero, y deben fallar antes de escribir el código que los hace pasar. Está en `.specify/memory/constitution.md`.
+
+Hay tres niveles:
+
+```mermaid
+flowchart LR
+  A["Unitarias: Vitest, lógica pura"] --> B["De componente: Vitest y Testing Library"]
+  B --> C["E2E: Playwright, flujo completo"]
+```
+
+| Nivel | Herramienta | Dónde vive | Qué prueba |
+|---|---|---|---|
+| Unitaria | Vitest | `__tests__/` junto al módulo | Reducers, esquemas, mapeadores, clientes |
+| De componente | Vitest con Testing Library | `__tests__/` junto al componente | Lo que el usuario ve y puede hacer |
+| Extremo a extremo | Playwright | `e2e/` | Un flujo completo en el navegador |
+
+## 1. Configuración de Vitest
+
+El entorno de pruebas usa `jsdom` y carga un archivo de preparación común antes de cada suite:
+
+```ts title="vitest.config.ts (fragmento)"
+test: {
+  environment: "jsdom",
+  // ...
+  setupFiles: ["./vitest.setup.ts"],
+},
+```
+
+## 2. Una prueba unitaria real
+
+Esta prueba viene de `core/realtime/__tests__/reconnecting-socket.test.ts`. Se llama igual que el comportamiento que valida, así que el nombre ya cuenta la historia:
+
+```ts title="core/realtime/__tests__/reconnecting-socket.test.ts (líneas 108 a 121)" {7-8}
+  it("reconnects with exponential backoff plus jitter, asking for a fresh URL each time", async () => {
+    const { socket, statuses, getUrl } = createSocket({ random: () => 0.5 });
+    socket.start();
+    await flush();
+    last().open();
+
+    last().fail();
+    expect(socket.status).toEqual({ kind: "reconnecting", attempt: 1, retryInMs: 1250 });
+
+    await vi.advanceTimersByTimeAsync(1249);
+    expect(FakeWebSocket.instances).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(getUrl).toHaveBeenCalledTimes(2);
+    expect(FakeWebSocket.instances).toHaveLength(2);
+```
+
+Observa tres decisiones que hacen la prueba fiable:
+
+- **No usa el `WebSocket` real.** El archivo define `FakeWebSocket`, un doble mínimo que el test controla con `open()` y `fail()`.
+- **Controla el tiempo.** `vi.advanceTimersByTimeAsync(1249)` avanza el reloj simulado un milisegundo antes del reintento. Así la prueba comprueba el retardo exacto, no uno aproximado.
+- **Inyecta el azar.** `random: () => 0.5` fija el jitter, para que el resultado (`retryInMs: 1250`) sea siempre el mismo.
+
+:::tip Prueba primero, luego implementa
+Cuando escribas un test nuevo, ejecútalo antes de implementar. Debe fallar con el mensaje que esperas. Si pasa de inmediato, probablemente no prueba lo que crees.
+:::
+
+## 3. Pruebas de componente
+
+Las pruebas de componente usan Testing Library y consultan lo que ve el usuario: texto, roles y etiquetas accesibles. Así no dependen de clases CSS ni de la estructura interna. Por ejemplo, el formulario de inicio de sesión tiene un `aria-label`, lo que permite localizarlo por su nombre accesible en lugar de por una clase.
+
+## 4. Pruebas de extremo a extremo
+
+Playwright vive en `e2e/` y se configura en `playwright.config.ts`. Por defecto apunta a `http://localhost:3000`, y el valor se puede cambiar con la variable `PLAYWRIGHT_BASE_URL`:
+
+```ts title="playwright.config.ts (fragmento)"
+const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000";
+// ...
+testDir: "./e2e",
+```
+
+Un ejemplo de flujo: la prueba de `e2e/sobre-cerrado.spec.ts` comprueba las redirecciones y el formulario, pero **nunca envía la Server Action real**. Lo vigila con un contador:
+
+```ts title="e2e/sobre-cerrado.spec.ts (inicio)"
+test.beforeEach(({ page }) => {
+  actionPosts = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.headers()["next-action"]) actionPosts.push(request.url());
+  });
+});
+
+test.afterEach(() => {
+  expect(actionPosts).toEqual([]);
+});
+```
+
+Si una prueba envía por error una Server Action, el `afterEach` falla. Es una protección simple para no escribir datos reales desde una prueba.
+
+:::info Estrategia de pruebas
+La página [Pruebas](/docs/arquitectura/pruebas) explica qué se prueba en cada nivel y cómo se organiza la suite completa.
+:::
+
+:::info Pruebas en vivo, con permiso explícito
+Las pruebas de la sala en vivo son opcionales. Solo se ejecutan cuando se activa `E2E_LIVE_AUCTION=1` y se indican un uid y un estado de sesión exportado. El soporte en `e2e/support/live-auction.ts` las salta si la subasta no está en el estado esperado, y nunca envía una puja. No copies valores reales de esas variables en la documentación ni en un commit.
+:::
+
+## 5. Comandos del día a día
+
+```bash title="Terminal"
+pnpm test:watch      # Vitest en observación mientras programas
+pnpm test            # suite unitaria y de componente completa
+pnpm test:coverage   # la misma suite con informe de cobertura
+pnpm lint            # ESLint
+pnpm test:e2e        # flujos completos con Playwright
+```
+
+<Checkpoint question="¿Por qué la prueba de reconexión fija random a 0.5 en lugar de usar el azar real?">
+
+Porque el retardo calculado depende del jitter. Con un valor fijo, `retryInMs` es siempre `1250` y la prueba puede comprobar el número exacto. Con el azar real, la prueba sería intermitente y no podría afirmar un valor concreto.
+
+</Checkpoint>
+
+<TourNext
+  to="/docs/tour/10-tu-primer-cambio"
+  title="10. Tu primer cambio"
+  summary="Un recorrido práctico con el flujo SpecKit: especificar, planificar, implementar con pruebas primero y abrir el PR."
+/>

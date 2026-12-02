@@ -36,6 +36,10 @@ Para desarrolladores front end. Conviene haber leído [Qué es Pasa la Posta](/d
 | `multiple` | Subasta online múltiple | Varios lotes de una misma empresa | Puja directa por lote en la sala de la empresa |
 | Colección `seminuevos`, `siniestrados`, `today` | Vehículos seminuevos, vehículos siniestrados, subastas del día | Subastas filtradas por una categoría o por el día | Depende del tipo de cada subasta |
 
+```ts title="features/auctions/types.ts"
+export type AuctionKind = "auctions" | "sealed" | "multiple";
+```
+
 En las tarjetas de la sección "Mis subastas" el tipo se codifica con un número: `1` online, `2` sobre cerrado y `3` múltiple (`features/my-auctions/types.ts`). En las colecciones, el tipo llega en el campo `type` y lo traduce `auctionKindOfType` (`features/auctions/collection-mappers.ts`).
 
 ## Subasta online individual
@@ -107,6 +111,16 @@ sequenceDiagram
   end
 ```
 
+La oferta que viaja por el canal tiene esta forma (`features/live-auction/types.ts`):
+
+```ts title="features/live-auction/types.ts"
+export interface ClientBidFrame {
+  type: "bid.create";
+  message: number;
+  terms: true;
+}
+```
+
 ## Subasta a sobre cerrado
 
 **Para el usuario.** Cada postor envía **una oferta oculta** (monto y comentario opcional). Nadie ve las ofertas de los demás durante la subasta. Al cierre, la persona autorizada abre el sobre con un enlace que incluye un token, un correo y un PIN, y ve todas las ofertas recibidas (módulo 034).
@@ -115,7 +129,7 @@ sequenceDiagram
 |---|---|
 | Listado y detalle | `/subastas-sobre-cerrado` y `/subastas-sobre-cerrado/[uid]`. Carpeta `features/auctions/` (016). |
 | Formulario | Monto sin mínimo en el cliente (`features/auctions/lib/sealed-offer-schema.ts`) y comentario opcional de hasta `OFFER_COMMENT_MAX` = 1000 caracteres. |
-| Estado de la tarjeta | Calculado en orden por `sealedCardState`: `loading`, `guest`, `sent` (ya ofertó), `closed`, `suspended` (sancionado) o `form`. Ver [Ciclo de vida](/docs/negocio/ciclo-de-vida-de-una-subasta#subasta-a-sobre-cerrado). |
+| Estado de la tarjeta | Calculado en orden por `sealedCardState`: `loading`, `guest`, `sent` (ya ofertó), `closed`, `suspended` (sancionado) o `form`. Ver [Ciclo de vida](/docs/negocio/ciclo-de-vida-de-una-subasta#estados-de-la-tarjeta-de-sobre-cerrado). |
 | Cierre | La subasta cuenta como **cerrada** 60 segundos antes de su hora de cierre (`COUNTDOWN_THRESHOLD_SECONDS`), igual que en producción. |
 | Apertura del sobre | `/sobre-cerrado?token=…`, con correo, PIN y reCAPTCHA. Sin token, la página redirige a `/`. Módulo 034. |
 | Visita | Reserva de visita con el diálogo de la modalidad. Nota: el código de sobre cerrado sigue llamando a endpoints retirados (ver [044](/docs/modulos/subastas/044-agendar-visitas)). |
@@ -161,7 +175,7 @@ sequenceDiagram
 | Acceso a la sala | Requiere sesión; un invitado es llevado al login y vuelve a la sala después (`app/(standalone)/sala-subasta-multiple/[slug]/page.tsx`). |
 | Estados de un lote | `upcoming` (1), `in-progress` (2), `live` (3), `finished` (4). Se mapean en `features/multiple-auction-room/mappers.ts`. |
 | Oferta | Frame `bid.create` con `auction_id` (id del lote), `message` (el `nextAmount` del lote) y `terms: true`. |
-| Cierre del lote | Tras el último lance, el lote entra en cuenta atrás de `CLOSE_MS` (8 s). Un lance en el último tramo añade `EXTRA_TIME_MS` (6 s). |
+| Cierre del lote | Al recibir `bid.close`, el lote queda en cierre (`closing`) durante `CLOSE_MS` (8 s) y después pasa a `finished`. El frame `extra.time` cambia la hora de fin y marca tiempo extra durante `EXTRA_TIME_MS` (6 s). |
 | Resultado | Frame `close` con `result`: puesto (`place`), importe y si hay precio de reserva. Los textos distinguen primer y segundo postor. |
 
 :::note Dónde está la sala
@@ -182,10 +196,10 @@ sequenceDiagram
   U->>S: Participar en el lote con su nextAmount
   S->>WS: bid.create con auction_id, message y terms true
   WS-->>S: bid.amount, bid.new y bid.ranking
-  opt Lance en el último tramo
-    WS-->>S: extra.time
+  opt Tiempo extra
+    WS-->>S: extra.time con la nueva hora de fin
   end
-  WS-->>S: bid.close con result
+  WS-->>S: bid.close con result y cierre de CLOSE_MS
   S-->>U: Lote cerrado con su resultado
 ```
 

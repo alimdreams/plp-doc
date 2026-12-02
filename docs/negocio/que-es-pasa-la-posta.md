@@ -108,6 +108,19 @@ La tabla resume las áreas que un visitante puede abrir. Las rutas son las reale
 
 El front end muestra los conceptos económicos de cada subasta. Los importes exactos vienen de la API; aquí solo se documenta qué concepto existe y dónde aparece.
 
+El saldo llega en la vista de sesión que consume la cabecera y las salas:
+
+```ts title="core/auth/types.ts"
+export type SessionView =
+  | { status: "guest" }
+  | {
+      status: "authenticated";
+      user: SessionUser;
+      balance: number | null;
+      profileCompletion: ProfileCompletionView | null;
+    };
+```
+
 | Concepto | Qué es (según la FAQ publicada) | Dónde aparece en el código |
 |---|---|---|
 | **Precio base** | Precio con el que inicia la subasta | `basePrice` en `features/auctions/types.ts` |

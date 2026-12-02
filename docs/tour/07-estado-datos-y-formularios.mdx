@@ -1,0 +1,146 @@
+---
+id: 07-estado-datos-y-formularios
+title: "07. Estado, datos y formularios"
+sidebar_position: 7
+description: Qué resuelve cada herramienta de estado del front end, cómo funcionan las Server Actions y cómo se validan los formularios con Zod.
+pagination_next: tour/08-ui-y-estilos
+---
+
+import TourHeader from '@site/src/components/Tour/TourHeader';
+import TourNext from '@site/src/components/Tour/TourNext';
+import Checkpoint from '@site/src/components/Tour/Checkpoint';
+
+<TourHeader
+  step={7}
+  total={10}
+  minutes={15}
+  level="Intermedio"
+  objectives={[
+    "Elegir la herramienta adecuada para cada tipo de estado",
+    "Leer un ejemplo real de TanStack Query, Zustand y una Server Action",
+    "Validar un formulario con React Hook Form y Zod, en cliente y en servidor",
+  ]}
+/>
+
+# Estado, datos y formularios
+
+En este front end, cada tipo de estado tiene su herramienta. Si la eliges bien, no necesitas un store global para todo ni `useEffect` para pedir datos. La tabla resume el reparto:
+
+| Tipo de estado | Herramienta | Ejemplo real |
+|---|---|---|
+| Datos del servidor que se leen y se refrescan en el cliente | TanStack Query | Sesión del encabezado, credencial de la preoferta |
+| Estado de una pantalla que vive mientras esa pantalla existe | Zustand | Tienda de la sala en vivo y de la sala múltiple |
+| Escrituras y lecturas que necesitan cookies o el token | Server Actions | `login` en `features/auth/actions.ts` |
+| Formularios con validación | React Hook Form con Zod | `loginSchema` y `contactSchema` |
+
+## 1. TanStack Query: datos del servidor en el cliente
+
+El proveedor se monta una vez en `app/providers.tsx`:
+
+```tsx title="app/providers.tsx (línea 10)"
+const [queryClient] = useState(() => new QueryClient());
+```
+
+La sesión del encabezado es una consulta. Las acciones que la cambian actualizan la caché **sin volver a pedirla**:
+
+```ts title="core/auth/use-session.ts (líneas 67 a 71)" {5}
+export function useSessionActions() {
+  const queryClient = useQueryClient();
+  return {
+    /** After logout: the header switches to guest at once. */
+    setGuest: () => queryClient.setQueryData<SessionView>(SESSION_QUERY_KEY, GUEST),
+```
+
+Tras cerrar sesión, `setGuest` cambia el encabezado al instante. No hace falta un refresco completo de página.
+
+Cuando un dato debe ser siempre fresco, se usa `fetchQuery` con `staleTime: 0`. Es el caso de la credencial de la preoferta:
+
+```ts title="features/auctions/realtime/preoffer-channel.ts (líneas 52 a 59)" {5-6}
+export function fetchChannelCredential(queryClient: QueryClient, uid: string): Promise<ChannelCredential | null> {
+  return queryClient.fetchQuery({
+    queryKey: channelQueryKey(uid),
+    queryFn: () => requestChannelCredential(uid),
+    staleTime: 0,
+    retry: false,
+  });
+}
+```
+
+Cada llamada a `fetchChannelCredential` pide un token nuevo, porque un token sirve para una sola conexión. Lo verás en la parada 06.
+
+## 2. Zustand: estado que vive mientras existe la pantalla
+
+Zustand sirve para el estado que cambia muchas veces por segundo y que solo tiene sentido mientras la pantalla está montada. Las salas en vivo son el caso típico: `features/live-auction/store/` y `features/multiple-auction-room/store/` crean **una tienda por montaje**.
+
+:::tip Regla práctica
+Si el dato sobrevive a la pantalla y lo pide más de una parte de la app, es un dato del servidor: TanStack Query. Si nace y muere con la pantalla, es estado local o de tienda: Zustand.
+:::
+
+## 3. Server Actions: escribir sin exponer el token
+
+Las Server Actions son funciones exportadas desde un archivo que empieza con `"use server"`. El formulario de acceso las llama directamente. Ya viste la de `login` en la parada 05. Hay una regla que repite todo el proyecto: **se vuelve a validar el input en el servidor**, porque cualquiera puede enviar un POST a esa acción.
+
+```ts title="features/auth/actions.ts (líneas 40 a 42)" {3}
+export async function login(input: LoginFormValues): Promise<AuthActionResult> {
+  const parsed = loginSchema.safeParse(input);
+  if (!parsed.success) return UNKNOWN;
+```
+
+## 4. Formularios: React Hook Form y Zod
+
+El formulario declara su resolver y su modo de validación. Los campos se marcan como erróneos cuando el usuario los toca:
+
+```tsx title="features/auth/components/login-form.tsx (líneas 46 a 51)" {2}
+  const { control, register, handleSubmit, setValue, formState } = useForm<LoginFormValues>({
+    resolver: zodResolver(loginSchema),
+    // Material's `ErrorStateMatcher`: fields turn red once touched.
+    mode: "onTouched",
+    defaultValues: DEFAULTS,
+  });
+```
+
+El esquema vive en `features/auth/schemas.ts`. Es código puro: se puede probar sin React:
+
+```ts title="features/auth/schemas.ts (líneas 16 a 20)"
+export const loginSchema = z.object({
+  email: z.string().min(1, MESSAGES.invalidOnly),
+  password: z.string().min(1, MESSAGES.invalidOnly).max(LOGIN_PASSWORD_MAX_LENGTH, MESSAGES.invalidOnly),
+  recaptcha: z.string().min(1, MESSAGES.required),
+});
+```
+
+Cuando una regla depende de otro campo, el esquema usa `superRefine`. El formulario de contacto de `features/want-to-sell/schemas.ts` es el ejemplo: el número de documento depende de su tipo, y los datos de empresa solo son obligatorios si la persona es jurídica.
+
+```ts title="features/want-to-sell/schemas.ts (líneas 69 a 79)" {2-3}
+export function contactSchema(personType: PersonType, documentTypes: Option[] = []) {
+  return contactBaseSchema.superRefine((values, ctx) => {
+    const documentKind = documentKindFor(documentTypes, values.documentType);
+    const documentMessage = documentNumberMessage(
+      documentKind,
+      values.documentNumber,
+      DOCUMENT_NUMBER_MESSAGES_WTS,
+    );
+    if (documentMessage !== null) {
+      ctx.addIssue({ code: "custom", path: ["documentNumber"], message: documentMessage });
+    }
+```
+
+Más abajo en la misma función, `if (personType !== "2") return;` corta las comprobaciones de empresa para las personas naturales.
+
+:::info Dónde buscar un formulario
+Los componentes de formulario siguen el patrón `features/<modulo>/components/*-form.tsx` y sus esquemas están en `features/<modulo>/schemas.ts`. Si buscas uno, empieza por esos nombres.
+
+El reparto de estado y datos del proyecto se resume en [Estado y datos](/docs/arquitectura/estado-y-datos).
+:::
+
+<Checkpoint question="En el formulario de contacto de vender, ¿qué cambia cuando la persona es jurídica?">
+
+`contactSchema(personType)` solo añade las comprobaciones de razón social, dirección, rubro y RUC cuando `personType` vale `"2"`. Para una persona natural, esos campos no se validan. La regla vive en el esquema, no en el componente, así que se puede probar sola.
+
+</Checkpoint>
+
+<TourNext
+  to="/docs/tour/08-ui-y-estilos"
+  title="08. UI y estilos"
+  summary="Tailwind CSS 4, los tokens de color de globals.css, las primitivas de components/ui y los componentes compartidos."
+/>

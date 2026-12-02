@@ -1,0 +1,119 @@
+---
+id: 08-ui-y-estilos
+title: "08. UI y estilos"
+sidebar_position: 8
+description: Tailwind CSS 4, los tokens de color de app/globals.css, las primitivas de components/ui y los componentes compartidos de shared/components.
+pagination_next: tour/09-pruebas-y-calidad
+---
+
+import TourHeader from '@site/src/components/Tour/TourHeader';
+import TourNext from '@site/src/components/Tour/TourNext';
+import Checkpoint from '@site/src/components/Tour/Checkpoint';
+
+<TourHeader
+  step={8}
+  total={10}
+  minutes={10}
+  level="Intermedio"
+  objectives={[
+    "Entender cómo entra Tailwind CSS 4 en la aplicación",
+    "Localizar los tokens de color y dónde se definen",
+    "Distinguir componentes/ui de shared/components y usarlos bien",
+  ]}
+/>
+
+# UI y estilos
+
+La interfaz se construye con **Tailwind CSS 4** y unas pocas piezas de componentes. Esta parada te enseña dónde nace cada estilo, para que no añadas uno nuevo donde ya existe un token.
+
+## 1. Punto de entrada: `app/globals.css`
+
+Todo empieza en `app/globals.css`. La primera línea carga Tailwind y después se importan los estilos de la librería Swiper, que el proyecto incluye de forma global:
+
+```css title="app/globals.css (líneas 1 a 6)"
+@import "tailwindcss";
+@import "swiper/css";
+@import "swiper/css/pagination";
+@import "swiper/css/navigation";
+@import "swiper/css/effect-fade";
+@import "swiper/css/zoom";
+```
+
+## 2. Tokens de color
+
+Los colores de marca son variables CSS. Se definen una vez y Tailwind las expone como clases. Estas son las que más verás:
+
+| Token | Valor | Línea en `app/globals.css` | Uso típico |
+|---|---|---|---|
+| `--primary` | `#2556f0` | 19 | Acciones principales y enlaces, como `text-primary` |
+| `--brand-2` | `#3773fa` | 38 | Variante secundaria de la marca |
+| `--dark-gray` | `#324054` | 41 | Gris de texto y elementos oscuros |
+| `--lime-dark` | `#d8f30d` | 46 | Acento lima, para destacar |
+
+El bloque `@theme inline` (línea 52) conecta cada variable con una clase de Tailwind. Por ejemplo, `--color-primary: var(--primary);` (línea 55) es lo que hace que exista `text-primary` y `bg-primary`.
+
+:::caution No escribas colores a mano
+Si necesitas un color que aún no existe, añádelo como variable en `app/globals.css` y exponlo en `@theme inline`. Un valor hexadecimal escrito directamente en un componente rompe el tema y hace imposible cambiarlo en un solo sitio.
+:::
+
+## 3. Clases de Tailwind en un componente real
+
+Este es el selector de pestañas del perfil. Muestra tres cosas: las clases de token (`border-line`, `text-primary`), un breakpoint con valor arbitrario (`min-[992px]:`) y la utilidad `cn` para combinar clases condicionales.
+
+```tsx title="features/profile/components/profile-tabs.tsx (línea 34)"
+    <div role="tablist" aria-label="Perfil" className="flex overflow-auto border-b border-line">
+```
+
+```tsx title="features/profile/components/profile-tabs.tsx (línea 50)"
+              selected ? "text-primary min-[992px]:after:bg-primary" : "text-text-secondary",
+```
+
+El `cn` viene de la importación `import { cn } from "cn";` del mismo archivo. Los breakpoints con valor exacto, como `min-[992px]`, siguen el criterio de diseño de la aplicación y no los valores por defecto de Tailwind.
+
+## 4. Primitivas en `components/ui`
+
+`components/ui/` contiene piezas genéricas, sin lógica de negocio: botón, diálogo, selector, pestañas, acordeón, esqueleto y deslizador. El archivo `components.json` de la raíz define la configuración de estos componentes.
+
+```text title="components/ui (contenido actual)"
+accordion.tsx   button.tsx   dialog.tsx    select.tsx
+skeleton.tsx    slider.tsx   tabs.tsx
+```
+
+Regla: si un componente no conoce subastas ni sesiones, probablemente va aquí.
+
+## 5. Componentes compartidos en `shared/components`
+
+`shared/components/` reúne piezas de negocio transversal, que usan varias pantallas. Algunas de ellas:
+
+- `page-container`: el contenedor que envuelve el contenido de las páginas, como la de perfil.
+- `banner-cta`: el banner de llamada a la acción que aparece al final de varias páginas, como la de perfil o la de mis subastas.
+- `fields/`: campos de formulario reutilizables; el login importa `OutlinedInput` y `PasswordField` desde ahí.
+
+```mermaid
+flowchart TD
+  G["app/globals.css: tokens"] --> T["Tailwind CSS 4"]
+  T --> U["components/ui: primitivas"]
+  T --> S["shared/components: piezas comunes"]
+  U --> F["features: pantallas de cada módulo"]
+  S --> F
+```
+
+:::tip Busca antes de crear
+Antes de escribir un botón o un diálogo nuevo, busca en `components/ui` y `shared/components`. Usar la pieza existente mantiene la coherencia visual y evita pruebas duplicadas.
+:::
+
+:::info Más detalle
+La página [UI y estilos](/docs/arquitectura/ui-y-estilos) describe las convenciones visuales completas del proyecto.
+:::
+
+<Checkpoint question="Quieres cambiar el azul principal de toda la aplicación. ¿Dónde lo cambias y por qué no en cada componente?">
+
+En `--primary` dentro de `app/globals.css`. Todos los componentes usan la clase `text-primary` o `bg-primary`, que apuntan a esa variable. Si el color estuviera escrito en cada componente, habría que buscarlo en decenas de archivos y cualquier olvido dejaría una zona con el color antiguo.
+
+</Checkpoint>
+
+<TourNext
+  to="/docs/tour/09-pruebas-y-calidad"
+  title="09. Pruebas y calidad"
+  summary="TDD estricto, Vitest con Testing Library, las pruebas de ruta y los flujos de extremo a extremo con Playwright."
+/>

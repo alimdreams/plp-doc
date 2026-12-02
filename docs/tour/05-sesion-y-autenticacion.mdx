@@ -1,0 +1,192 @@
+---
+id: 05-sesion-y-autenticacion
+title: "05. Sesión y autenticación"
+sidebar_position: 5
+description: El flujo de inicio de sesión, las cookies de sesión, las guardas de proxy.ts y el modal de perfil requerido.
+pagination_next: tour/06-una-subasta-en-tiempo-real
+---
+
+import TourHeader from '@site/src/components/Tour/TourHeader';
+import TourNext from '@site/src/components/Tour/TourNext';
+import Checkpoint from '@site/src/components/Tour/Checkpoint';
+
+<TourHeader
+  step={5}
+  total={10}
+  minutes={15}
+  level="Intermedio"
+  objectives={[
+    "Seguir el inicio de sesión desde el formulario hasta la cookie",
+    "Explicar qué protege proxy.ts y qué no",
+    "Entender cuándo aparece el modal de perfil requerido",
+  ]}
+/>
+
+# Sesión y autenticación
+
+La sesión es una pieza delicada: el token del usuario nunca debe llegar al navegador. Esta parada sigue el camino completo y señala dónde está cada garantía.
+
+```mermaid
+sequenceDiagram
+  participant U as Visitante
+  participant F as LoginForm
+  participant A as Server Action login
+  participant B as Backend REST
+  participant C as Cookies httpOnly
+  U->>F: envía email y contraseña
+  F->>A: login con los valores validados
+  A->>B: loginWithApi
+  B-->>A: sesión con token
+  A->>C: saveSession guarda token y pista de sesión
+  A-->>F: ok
+  F->>U: redirige a la página anterior
+```
+
+## 1. El formulario
+
+El formulario de acceso es un componente de cliente. Usa React Hook Form con el resolver de Zod. Su envío llama a una Server Action, no a `fetch` directamente.
+
+```tsx title="features/auth/components/login-form.tsx (líneas 55 a 60)" {6}
+  const onValid = (values: LoginFormValues) => {
+    if (submitting.current) return;
+    submitting.current = true;
+
+    startTransition(async () => {
+      const result = await login(values);
+```
+
+El `submitting` de tipo `ref` impide dobles envíos mientras la acción está en curso.
+
+## 2. La Server Action
+
+`features/auth/actions.ts` empieza con la directiva `"use server"`, así que sus funciones exportadas son Server Actions: se ejecutan en el servidor y el navegador las invoca como si fueran funciones locales.
+
+```ts title="features/auth/actions.ts (líneas 36 a 50)" {5,9,11}
+/**
+ * Logs in (contracts/auth-api.md §1) and stores the session in the
+ * httpOnly cookie. The token never leaves the server.
+ */
+export async function login(input: LoginFormValues): Promise<AuthActionResult> {
+  const parsed = loginSchema.safeParse(input);
+  if (!parsed.success) return UNKNOWN;
+
+  const result = await loginWithApi(parsed.data);
+  if (result.ok) {
+    await saveSession(result.session);
+    return { ok: true };
+  }
+  return validationOr400({ status: result.status, body: result.body });
+}
+```
+
+Revalida con Zod aunque el formulario ya lo haya hecho. El motivo está en el propio archivo: una Server Action es un endpoint POST público, y cualquiera puede enviarle datos sin pasar por el formulario.
+
+## 3. Las cookies
+
+`saveSession` escribe dos cookies. La primera guarda la sesión codificada y es **httpOnly**, así que el JavaScript del navegador no puede leerla.
+
+```ts title="core/auth/session.ts (líneas 30 a 36)" {5-6}
+export async function saveSession(session: StoredSession): Promise<void> {
+  const store = await cookies();
+  const maxAge = tokenMaxAge(session.token, Math.floor(Date.now() / 1000));
+  const production = process.env.NODE_ENV === "production";
+  store.set(SESSION_COOKIE, encodeSession(session), sessionCookieOptions(maxAge, production));
+  store.set(SIGNED_IN_COOKIE, SIGNED_IN_VALUE, hintCookieOptions(maxAge, production));
+}
+```
+
+Las opciones de la cookie de sesión están en `core/auth/session-cookie.ts`:
+
+```ts title="core/auth/session-cookie.ts (líneas 73 a 75)" {2}
+export function sessionCookieOptions(maxAge: number, production: boolean): CookieOptions {
+  return { httpOnly: true, secure: production, sameSite: "lax", path: "/", maxAge };
+}
+```
+
+El nombre de la cookie de sesión es `plp_session`, definido en `core/auth/constants.ts`. La segunda cookie es solo una **pista** que la interfaz puede leer sin ver el token. El indicador `secure` solo se activa en producción, porque en `next dev` el servidor sirve HTTP plano.
+
+## 4. Guardas en `proxy.ts`
+
+El archivo `proxy.ts` exporta la función `proxy`, que decide antes de renderizar si una petición puede continuar. Solo mira cookies: es una comprobación optimista. Las páginas vuelven a validar la sesión.
+
+```ts title="proxy.ts (líneas 24 a 37)" {4-6,9-11}
+export function proxy(request: NextRequest) {
+  const { pathname, search } = request.nextUrl;
+
+  if (pathname === ADMIN_PATH_PREFIX || pathname.startsWith(`${ADMIN_PATH_PREFIX}/`)) {
+    if (request.cookies.has(SESSION_COOKIE)) return NextResponse.next();
+    return NextResponse.redirect(new URL(loginHref(`${pathname}${search}`), request.url));
+  }
+
+  // Constitution V, inverted guard: a visitor with a session never sees the
+  // login, forgot or reset forms (optimistic cookie check, specs/014-auth-login R3.8).
+  if ((GUEST_ONLY_PATHS as readonly string[]).includes(pathname)) {
+    if (!request.cookies.has(SESSION_COOKIE)) return NextResponse.next();
+    return redirectTo(request, HOME_PATH);
+  }
+```
+
+Hay tres reglas en ese código:
+
+- Entrar a `/admin/*` sin cookie redirige al login con `returnUrl`, para volver después.
+- Un visitante con sesión no ve las páginas de login, olvido de contraseña ni restablecimiento. Se le lleva a la portada.
+- El resto de rutas pasan sin cambios. El `matcher` del mismo archivo limita a qué rutas se aplica el código.
+
+:::caution La guarda no es la seguridad
+`proxy.ts` solo mira si existe la cookie. Un token caducado o falso pasa esa guarda. La seguridad real está en el backend y en las páginas, que comprueban la sesión con la API.
+:::
+
+## 5. La vista de sesión en el encabezado
+
+El encabezado no lee cookies en el layout, para que las páginas públicas sigan siendo estáticas. Pregunta a una ruta de servidor que responde sin token:
+
+```ts title="app/api/auth/session/route.ts (líneas 12 a 16)" {2-4}
+export async function GET(): Promise<Response> {
+  return Response.json(await getSessionView(), {
+    headers: { "Cache-Control": "private, no-store" },
+  });
+}
+```
+
+El cliente lo consulta con TanStack Query mediante `useSession`. Si la petición falla, el encabezado se muestra como visitante: es el valor seguro por defecto.
+
+## 6. El modal de perfil requerido
+
+Cuando el login indica que faltan datos del perfil (teléfono, fecha de nacimiento, ocupación o preferencias de subasta), aparece un modal. Lo monta `ProfileRequiredGate`, que está en los layouts públicos y de administración.
+
+```tsx title="features/profile-required/components/profile-required-gate.tsx (líneas 15 a 30)" {4-5,12-14}
+export function ProfileRequiredGate() {
+  const router = useRouter();
+  const { data } = useSession();
+  const { setProfileCompletion, setGuest } = useSessionActions();
+  const completion = data?.status === "authenticated" ? data.profileCompletion : null;
+  const occupationShown = completion?.fields.includes("occupation") === true;
+  const occupations = useOccupations({ enabled: occupationShown });
+  const preferencesShown = completion?.fields.includes("auctionPreferences") === true;
+  const preferences = useAuctionPreferences({ enabled: preferencesShown });
+  const preferencesState = preferencesShown ? preferences.state : null;
+  // Preferences alone wait for the catalog: no open-then-close flash; an empty catalog hides the modal (046 R9).
+  const onlyPreferences = completion !== null && completion.fields.every((field) => field === "auctionPreferences");
+  const waitingForPreferences =
+    onlyPreferences && (preferencesState?.status === "loading" || preferencesState?.status === "empty");
+
+  if (completion === null || waitingForPreferences) return null;
+```
+
+Observa que todos los hooks se ejecutan antes del `return null`, como exige la regla de los hooks de React. El modal solo se abre si `completion` tiene campos pendientes.
+
+<Checkpoint question="Si el backend no responde a /api/auth/session, ¿qué ve el visitante en el encabezado?">
+
+Ve el encabezado como visitante. `fetchSessionView` devuelve un estado `guest` ante cualquier fallo, porque es el valor seguro por defecto. Nunca muestra datos de un usuario que no puede confirmar.
+
+</Checkpoint>
+
+:::info Más detalle
+Las decisiones de cookies, tokens y recuperación de contraseña están en [Autenticación y sesión](/docs/arquitectura/autenticacion-sesion). Para cada formulario concreto, mira la sección **Módulos → Cuentas y acceso**.
+:::
+
+<TourNext
+  to="/docs/tour/06-una-subasta-en-tiempo-real"
+  title="06. Una subasta en tiempo real"
+  summary="Cómo la sala en vivo mantiene un WebSocket, se recupera de caídas y actualiza su estado."
+/>

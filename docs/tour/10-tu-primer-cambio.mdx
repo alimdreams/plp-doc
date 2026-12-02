@@ -1,0 +1,131 @@
+---
+id: 10-tu-primer-cambio
+title: "10. Tu primer cambio"
+sidebar_position: 10
+description: Un recorrido práctico para añadir un cambio pequeño con el flujo SpecKit, pruebas primero, verificación y pull request.
+pagination_next: null
+---
+
+import TourHeader from '@site/src/components/Tour/TourHeader';
+import TourNext from '@site/src/components/Tour/TourNext';
+import Checkpoint from '@site/src/components/Tour/Checkpoint';
+
+<TourHeader
+  step={10}
+  total={10}
+  minutes={30}
+  level="Intermedio"
+  objectives={[
+    "Recorrer el flujo SpecKit completo para un cambio pequeño",
+    "Escribir la prueba antes que el código",
+    "Verificar, documentar y abrir un pull request siguiendo las convenciones",
+  ]}
+/>
+
+# Tu primer cambio
+
+Esta es la parada práctica. Vas a seguir el flujo SpecKit que el proyecto usa para un módulo o un cambio relevante: especificar, planificar, dividir en tareas, implementar con pruebas primero y documentar el cambio. Elige un cambio real y pequeño de tu backlog. El ejemplo de esta parada es ilustrativo y no existe en el código.
+
+## El flujo en una tabla
+
+El flujo completo está descrito en [Flujo de trabajo](/docs/speckit/flujo-de-trabajo). Para un cambio pequeño, usarás estos pasos:
+
+| Paso | Skill | Resultado |
+|---|---|---|
+| 1. Especificar | `speckit-specify` | `specs/NNN-nombre/spec.md` |
+| 2. Aclarar | `speckit-clarify` | `spec.md` actualizado con respuestas |
+| 3. Planificar | `speckit-plan` | `plan.md`, `research.md`, `data-model.md`, `contracts/` |
+| 4. Tareas | `speckit-tasks` | `tasks.md` con tareas numeradas |
+| 5. Analizar | `speckit-analyze` | Informe, sin cambios en archivos |
+| 6. Implementar | `speckit-implement` | Código y tareas marcadas |
+
+Para un cambio de una sola pantalla, los pasos 2 y 5 pueden ser breves. No los saltes si el cambio toca comportamiento compartido.
+
+## 1. Crea la rama y la especificación
+
+Crea una rama desde `main`. Después, invoca `speckit-specify` con una descripción en lenguaje natural del cambio. El script `create-new-feature.sh` crea la carpeta `specs/` con el siguiente número libre, así que no lo elijas tú.
+
+```text title="Ejemplo de descripción para speckit-specify"
+Quiero que la ficha de una subasta muestre la fecha de cierre en formato
+dd/mm/aaaa. Solo cambia la presentación; no cambia ningún dato del backend.
+```
+
+## 2. Planifica y divide en tareas
+
+Con la especificación clara, `speckit-plan` genera el plan y sus artefactos. Después, `speckit-tasks` divide el trabajo en tareas numeradas con dependencias. Revisa `tasks.md` antes de seguir: cada tarea debe poder marcarse como hecha por sí sola.
+
+:::info El plan verifica la constitución
+Antes de terminar, el plan comprueba que no contradice la constitución del proyecto. Revisa esa comprobación en `plan.md`.
+:::
+
+## 3. Escribe la prueba primero
+
+Esta es la parte que más cuesta al principio. Antes de tocar el componente, escribe la prueba que describe el comportamiento nuevo, en el `__tests__/` del módulo. Ejecútala y comprueba que **falla por la razón correcta**.
+
+```bash title="Terminal"
+pnpm test:watch
+```
+
+Con la prueba en rojo, `speckit-implement` escribe el código mínimo para ponerla en verde. Las tareas se marcan en `tasks.md` a medida que avanzan.
+
+## 4. Verifica
+
+Ejecuta la suite y el linter antes de abrir el PR:
+
+```bash title="Terminal"
+pnpm test
+pnpm lint
+pnpm test:e2e   # solo si el cambio toca un flujo completo
+```
+
+La constitución exige cero advertencias de ESLint. Si un cambio añade una variable de entorno nueva, también hay que añadirla a su tabla.
+
+## 5. Documenta el cambio
+
+Si el cambio altera el comportamiento, añade una **nota fechada** en el `spec.md` del módulo. Es el registro histórico que permite entender, meses después, por qué algo funciona así.
+
+```markdown title="specs/NNN-nombre/spec.md (nota de ejemplo)"
+- 2026-12-01: la ficha muestra la fecha de cierre en formato dd/mm/aaaa.
+```
+
+## 6. Commit y pull request
+
+Usa commits convencionales, con el formato `tipo(ámbito): descripción`, como en el historial del repositorio:
+
+```text title="Ejemplo de commit"
+feat(auctions): mostrar la fecha de cierre en formato dd/mm/aaaa
+```
+
+Al abrir el PR, describe qué cambia, qué prueba lo cubre y qué has verificado en tu terminal. Un PR pequeño con su especificación enlazada se revisa mucho más rápido que uno grande sin contexto.
+
+:::tip Lista de cierre
+Antes de pedir revisión, comprueba que:
+
+- todas las tareas de `tasks.md` están marcadas;
+- las pruebas nuevas fallaron antes y pasan ahora;
+- `pnpm lint` no muestra advertencias;
+- el `spec.md` tiene la nota fechada.
+:::
+
+<Checkpoint question="¿Cuál es el orden correcto entre escribir la prueba y escribir el código?">
+
+La prueba primero. Debe fallar con el mensaje esperado antes de que exista el código que la hace pasar. Así sabes que la prueba realmente comprueba el cambio.
+
+</Checkpoint>
+
+## Has terminado el tour
+
+Has recorrido el front end de Pasa la Posta de principio a fin: el negocio, el arranque, el mapa del código, una petición completa, la sesión, el tiempo real, el estado, los estilos, las pruebas y el flujo de cambios.
+
+Para seguir, te recomendamos:
+
+- [Cómo crear un módulo](/docs/speckit/como-crear-un-modulo), si vas a construir una funcionalidad nueva.
+- [Visión general de la arquitectura](/docs/arquitectura/vision-general), para ver el conjunto con más detalle.
+- [Convenciones](/docs/arquitectura/convenciones), las reglas del día a día.
+- [Índice de módulos](/docs/speckit/indice-de-modulos), para localizar cada funcionalidad en su especificación.
+
+<TourNext
+  to="/docs/speckit/como-crear-un-modulo"
+  title="Cómo crear un módulo"
+  summary="El paso a paso para crear un módulo nuevo con el flujo SpecKit, desde la idea hasta el archivo spec.md."
+/>

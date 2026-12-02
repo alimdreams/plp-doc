@@ -1,0 +1,177 @@
+---
+id: 06-una-subasta-en-tiempo-real
+title: "06. Una subasta en tiempo real"
+sidebar_position: 6
+description: Cómo la sala en vivo mantiene su conexión WebSocket, se recupera de caídas y reparte el estado en un store por montaje.
+pagination_next: tour/07-estado-datos-y-formularios
+---
+
+import TourHeader from '@site/src/components/Tour/TourHeader';
+import TourNext from '@site/src/components/Tour/TourNext';
+import Checkpoint from '@site/src/components/Tour/Checkpoint';
+
+<TourHeader
+  step={6}
+  total={10}
+  minutes={15}
+  level="Avanzado"
+  objectives={[
+    "Distinguir los canales en tiempo real del proyecto",
+    "Explicar el ciclo de vida de una conexión con reconexión",
+    "Seguir un mensaje desde el socket hasta la pantalla con el store y el reducer",
+  ]}
+/>
+
+# Una subasta en tiempo real
+
+Durante una subasta en vivo, el visitante recibe ofertas, cierres y cambios de estado sin recargar la página. Esta parada explica cómo se hace, desde la conexión hasta el estado que pinta la sala.
+
+El proyecto tiene tres canales en tiempo real. Todos usan la misma pieza base:
+
+| Canal | Dónde está | Para qué sirve |
+|---|---|---|
+| Sala en vivo | `features/live-auction/realtime/live-channel.ts` | Pujas y estado de una subasta en vivo, en la ruta `app/(standalone)/en-vivo/[uid]` |
+| Preoferta | `features/auctions/realtime/preoffer-channel.ts` | Enviar una preoferta desde la ficha de una subasta en línea |
+| Sala de subasta múltiple | `features/multiple-auction-room/realtime/room-channel.ts` | Varios lotes en una misma sala |
+
+## 1. La pieza base: `ReconnectingSocket`
+
+`core/realtime/reconnecting-socket.ts` envuelve el `WebSocket` del navegador y gestiona los reintentos. Expone un estado en forma de unión discriminada:
+
+```ts title="core/realtime/reconnecting-socket.ts (líneas 8 a 14)" {4}
+export type SocketStatus =
+  | { kind: "idle" }
+  | { kind: "connecting" }
+  | { kind: "open" }
+  | { kind: "reconnecting"; attempt: number; retryInMs: number }
+  | { kind: "failed" }
+  | { kind: "closed" };
+```
+
+El ciclo de vida de una conexión queda así:
+
+```mermaid
+stateDiagram-v2
+  [*] --> idle
+  idle --> connecting: getUrl devuelve una URL
+  connecting --> open: socket abierto
+  open --> reconnecting: se cae la conexión
+  reconnecting --> connecting: reintento con espera
+  reconnecting --> failed: se agotan los intentos
+  failed --> connecting: retry reinicia en el intento 1
+  open --> closed: dispose al salir
+  closed --> [*]
+```
+
+Según el comentario del módulo de la sala, el envoltorio tiene **6 intentos** con un retardo entre **1 y 8 segundos**, y está atento al estado de la red. El test `fails after 6 consecutive failures` comprueba el límite. Cuando el navegador pierde la conexión (`offline`), el temporizador se pausa; al volver (`online`), reconecta de inmediato si estaba esperando.
+
+## 2. La credencial: una por conexión
+
+El socket no se conecta a una URL fija. Antes de **cada** intento pide una credencial nueva a nuestra ruta de servidor:
+
+```ts title="features/live-auction/realtime/live-channel.ts (líneas 63 a 83)" {5-10,19}
+  const socket = new ReconnectingSocket({
+    getUrl: async () => {
+      const address = await queryClient.fetchQuery({
+        queryKey: liveChannelQueryKey(uid),
+        queryFn: () => requestLiveChannel(uid, apiBase),
+        staleTime: 0,
+        retry: false,
+        gcTime: 0,
+      });
+      if (address.status === "unauthenticated") {
+        onUnauthorized();
+        return null;
+      }
+      if (address.status === "sanctioned") {
+        onRefused();
+        return null;
+      }
+      // A thrown error is one failed attempt for the wrapper; `null` would mean "stay idle".
+      if (address.status === "failed") throw new Error("live channel credential unavailable");
+      return address.url;
+    },
+```
+
+Dos detalles importantes:
+
+- `staleTime: 0` y `gcTime: 0` hacen que cada intento pida una credencial fresca. El comentario de `live-channel.ts` lo explica: un token se liga a una sola llamada.
+- Un `null` significa «no conectes» (el visitante no puede entrar), mientras que un error lanzado cuenta como **un intento fallido**. Son dos resultados distintos, y el código los separa a propósito.
+
+La función `requestLiveChannel` de `features/live-auction/api/live-api.ts` pide esa credencial a nuestra ruta `/api/auctions/online/{uid}/live-channel`, que está en `app/api/auctions/online/[uid]/live-channel/route.ts`. Las consultas de estado usan la ruta hermana `live-status`.
+
+## 3. El estado: reducer puro y store por montaje
+
+Cada mensaje del servidor se convierte en un **evento**. Un reducer puro, `liveReducer`, calcula el siguiente estado y una lista de efectos (programar un temporizador, reproducir un sonido, desplazar el feed). El store de Zustand aplica el resultado:
+
+```ts title="features/live-auction/store/live-store.ts (líneas 47 a 54)" {5,7}
+  const store: LiveStoreApi = createStore<LiveStore>()((set, get) => ({
+    live: initial,
+    dispatch(event) {
+      const { live } = get();
+      const step = liveReducer(live, event);
+      if (step.state !== live) set({ live: step.state });
+      applyEffects(timers, sink, step.effects);
+    },
+```
+
+Tres piezas de este diseño:
+
+- **El reducer no toca el DOM ni el tiempo**. Esto permite probarlo sin navegador: existe `live-reducer.test.ts`.
+- **Los temporizadores son de la tienda**. `dispose` los borra al desmontar la sala, así no quedan efectos colgando.
+- **Cada montaje crea su tienda**. `LiveStoreProvider` la crea en el `useState` inicial, de modo que una nueva visita empieza limpia.
+
+Los componentes leen solo el trozo que necesitan con `useLive(selector)`. Solo se vuelven a pintar cuando ese trozo cambia.
+
+## 4. El hook que conecta todo
+
+`useLiveChannel` une el socket con la tienda. Traduce cada mensaje y cada cambio de estado en eventos del reducer:
+
+```ts title="features/live-auction/hooks/use-live-channel.ts (líneas 125 a 130)" {5}
+    const handleFrame = (frame: LiveFrame) => {
+      clearFirstMessage();
+      dispatch({ type: "frame", frame });
+      // `bid.close` ends the auction for this visitor: the socket is closed and never reopened.
+      if (frame.kind === "close") channel?.dispose();
+    };
+```
+
+Si la subasta termina (`close`), el hook cierra el socket y no vuelve a abrirlo. Es la regla que evita reconectar a una subasta ya cerrada.
+
+## 5. Reconectar sin perder el estado
+
+Después de una caída, el estado de la sala puede haber quedado atrás. Por eso, al volver a abrir el socket tras una caída, el hook pregunta el estado real al servidor:
+
+```tsx title="features/live-auction/hooks/use-live-channel.ts (líneas 109 a 115)" {4}
+        case "open":
+          dispatch({ type: "connection", status: { kind: "open" } });
+          if (dropped) {
+            dropped = false;
+            void readLiveStatus();
+          }
+          return;
+```
+
+`readLiveStatus` consulta la ruta `live-status`. Solo si la respuesta confirma `closed: true`, el hook envía `auctionFinished` a la tienda. Un fallo de esa consulta no cambia la sala: el comentario lo dice expresamente.
+
+:::tip Mismo patrón en las otras salas
+`features/multiple-auction-room/store/room-store.ts` usa la misma idea: `createRoomStore`, un reducer puro y temporizadores que se limpian al desmontar. Si entiendes una sala, entiendes las dos.
+:::
+
+:::info Dónde verlo en acción
+Los tests de `features/live-auction/realtime/__tests__/live-channel.test.ts` y de `core/realtime/__tests__/reconnecting-socket.test.ts` cubren estos casos. Lo verás en detalle en la parada 09.
+
+Para el diseño completo de los canales, lee [Tiempo real](/docs/arquitectura/tiempo-real).
+:::
+
+<Checkpoint question="El visitante pierde la red mientras la sala está esperando reconectar. ¿Qué ocurre cuando vuelve la conexión?">
+
+El socket está en `reconnecting`, así que `handleOffline` había pausado el temporizador. Al disparar `online`, `handleOnline` ve que sigue en `reconnecting` y conecta de inmediato, sin esperar el retardo. Si el socket no estaba esperando, `online` no hace nada.
+
+</Checkpoint>
+
+<TourNext
+  to="/docs/tour/07-estado-datos-y-formularios"
+  title="07. Estado, datos y formularios"
+  summary="Qué resuelve TanStack Query, qué resuelve Zustand, cómo funcionan las Server Actions y los formularios con Zod."
+/>

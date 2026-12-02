@@ -1,0 +1,188 @@
+---
+id: 04-viaje-de-una-peticion
+title: "04. El viaje de una petición"
+sidebar_position: 4
+description: Seguir una petición real, la ficha de una subasta, desde la ruta de Next.js hasta el backend y la caché de datos.
+pagination_next: tour/05-sesion-y-autenticacion
+---
+
+import TourHeader from '@site/src/components/Tour/TourHeader';
+import TourNext from '@site/src/components/Tour/TourNext';
+import Checkpoint from '@site/src/components/Tour/Checkpoint';
+
+<TourHeader
+  step={4}
+  total={10}
+  minutes={20}
+  level="Intermedio"
+  objectives={[
+    "Seguir una petición de principio a fin por las capas del front end",
+    "Entender qué hace generateMetadata y por qué no repite la llamada al backend",
+    "Leer la política de caché con revalidate y etiquetas",
+  ]}
+/>
+
+# El viaje de una petición
+
+Seguiremos una petición real: un visitante abre la ficha de una subasta en línea, la ruta `/subastas/[uid]`. Es el mejor ejemplo para entender el proyecto porque toca la ruta, los metadatos, la capa de datos, el cliente HTTP y la caché.
+
+```mermaid
+sequenceDiagram
+  participant V as Visitante
+  participant P as page.tsx
+  participant R as readDetail cache
+  participant S as features auctions client
+  participant H as core http-client
+  participant D as Caché de datos de Next
+  participant B as Backend REST
+  V->>P: GET /subastas/uid
+  P->>R: generateMetadata pide el detalle
+  R->>S: fetchAuctionDetail uid
+  S->>H: httpClient.get con revalidate y tags
+  H->>D: fetch con la opción next
+  alt Entrada en caché y vigente
+    D-->>H: respuesta guardada
+  else Caducada o inexistente
+    D->>B: GET /products/uid/
+    B-->>D: 200 con JSON
+  end
+  H-->>S: HttpResult
+  S-->>R: DetailResult
+  P->>R: la página reutiliza el mismo detalle
+  P-->>V: HTML renderizado
+```
+
+## 1. La ruta: `page.tsx`
+
+El archivo `app/(public)/subastas/[uid]/page.tsx` define tres cosas: la política de caché, los metadatos y la página.
+
+```tsx title="app/(public)/subastas/[uid]/page.tsx (líneas 16 a 37)" {1,7,15-21}
+export const revalidate = 60;
+
+/**
+ * One detail read per render, shared by `generateMetadata` and the page
+ * (the Data Cache fetch is memoized too).
+ */
+const readDetail = cache((uid: string) => fetchAuctionDetail(uid));
+
+/**
+ * Server-rendered title, description, canonical and Open Graph
+ * (contracts/pages.md §3; production only set the route title). An
+ * unknown or malformed uid, or an upstream 404, calls `notFound()` (037:
+ * the 404 title and noindex apply).
+ */
+export async function generateMetadata({ params }: AuctionPageProps): Promise<Metadata> {
+  const { uid } = await params;
+  if (!AUCTION_UID_PATTERN.test(uid)) notFound();
+  const detail = await readDetail(uid);
+  if (detail.kind === "not-found") notFound();
+
+  return auctionDetailMetadata("auctions", detail.auction);
+}
+```
+
+Tres ideas clave:
+
+- **`revalidate = 60`** indica a Next.js que la página se puede reutilizar durante 60 segundos y después volver a generarse. Es la regla ISR (regeneración estática incremental).
+- **`readDetail` está envuelto en `cache`** de React. `generateMetadata` y la página lo llaman con el mismo `uid` durante un mismo render, y la llamada real al backend ocurre una sola vez.
+- **Un `uid` mal formado o un 404 del backend llaman a `notFound()`**. Cualquier otro fallo lanza una excepción, y así Next conserva la última página buena.
+
+La página en sí es igual de corta:
+
+```tsx title="app/(public)/subastas/[uid]/page.tsx (líneas 50 a 58)" {5-6,8}
+export default async function AuctionPage({ params }: AuctionPageProps) {
+  const { uid } = await params;
+  if (!AUCTION_UID_PATTERN.test(uid)) notFound();
+
+  const [detail, testimonials] = await Promise.all([readDetail(uid), fetchTestimonials()]);
+  if (detail.kind === "not-found") notFound();
+
+  return <AuctionDetailPage auction={detail.auction} testimonials={testimonials} />;
+}
+```
+
+Observa que `generateStaticParams` devuelve una lista vacía. Eso significa que ninguna ficha se genera al compilar: cada una se renderiza la primera vez que alguien la pide y después queda en caché.
+
+## 2. La capa de datos: `features/auctions/client.ts`
+
+`readDetail` llama a `fetchAuctionDetail`, que vive en el módulo de subastas. Es el único lugar que conoce la forma de la URL del backend y la política de caché de la ficha.
+
+```ts title="features/auctions/client.ts (líneas 106 a 118)" {5-8,9}
+export async function fetchAuctionDetail(uid: string, kind: AuctionKind = "auctions"): Promise<DetailResult> {
+  const config = auctionKindConfig(kind);
+  if (!config) throw new Error(`Auction kind "${kind}" is not configured.`);
+
+  const response = await read(`${config.apiPrefix}/${uid}/`, {
+    revalidate: DETAIL_REVALIDATE_SECONDS,
+    tags: [auctionDetailTag(config.slug, uid)],
+  });
+  if (response.status === 404) return { kind: "not-found" };
+  const auction = isSuccess(response) ? mapAuctionDetail(response.body) : null;
+  if (!auction) throw new Error(failure(`the auction detail ${uid}`, response));
+  return { kind: "found", auction };
+}
+```
+
+Para una subasta en línea, `config.apiPrefix` vale `/products`, así que la petición real es `GET /products/{uid}/`. El valor de `DETAIL_REVALIDATE_SECONDS` es 60 y coincide con el de la página. La **etiqueta** (`auctionDetailTag`, que produce `auction:online:{uid}`) identifica esta entrada en la caché de datos, para poder invalidarla bajo demanda. El endpoint `app/api/revalidate` delega esa lógica en `features/revalidation`.
+
+## 3. El cliente HTTP: `core/http-client.ts`
+
+Todas las peticiones pasan por un único cliente. El objeto `httpClient` expone `get`, `post` y `delete`:
+
+```ts title="core/http-client.ts (líneas 122 a 124)" {2}
+export const httpClient = {
+  get: <T>(path: string, options?: Omit<HttpRequestOptions, "method" | "body">) =>
+    httpRequest<T>(path, { ...options, method: "GET" }),
+```
+
+La función `httpRequest` llama a `fetch` y pasa la opción `next` tal cual, que es lo que activa la caché de Next:
+
+```ts title="core/http-client.ts (líneas 64 a 76)" {10}
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: options.method ?? "GET",
+      headers: {
+        "Content-Type": "application/json",
+        ...options.headers,
+      },
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      next: options.next,
+      cache: options.cache,
+      signal: options.signal,
+    });
+```
+
+Lo importante es lo que **no** hace: nunca lanza una excepción hacia el componente. Un error de red, una respuesta 4xx o 5xx y un JSON inválido se devuelven como `{ ok: false, error }`. Así el resto del código solo tiene que distinguir casos.
+
+:::info Caché y revalidación en detalle
+La ruta de la ficha usa dos mecanismos: `revalidate` por tiempo y etiquetas para invalidar a demanda. La página [Caché y revalidación](/docs/arquitectura/cache-revalidacion) explica la política completa de todas las rutas.
+:::
+
+## 4. Qué ocurre en la página
+
+Después de la llamada, `AuctionPage` pasa el detalle a `AuctionDetailPage`, un componente de `features/auctions/components/detail/`. Ese componente monta la cabecera, las estadísticas y la tarjeta de compra. Las partes que dependen del usuario (favorito, visitas, saldo) son **islas de cliente** que se cargan aparte. Así, la ficha pública sigue siendo HTML estático para todos.
+
+```mermaid
+flowchart TD
+  A["page.tsx de la ficha"] --> B["AuctionDetailPage"]
+  B --> C["AuctionDetailShell"]
+  C --> D["Cabecera, estadísticas y tarjeta"]
+  C --> E["Islas de cliente: visitas, favoritos y saldo"]
+```
+
+<Checkpoint question="¿Por qué generateMetadata y la página no hacen dos peticiones al backend para la misma subasta?">
+
+Porque `readDetail` está envuelto en `cache` de React. Dentro de un mismo render, la primera llamada hace la petición y la segunda reutiliza el resultado. Además, `fetch` con `next` queda en la caché de datos de Next durante 60 segundos.
+
+</Checkpoint>
+
+:::tip Ruta de error
+Una subasta que no existe devuelve 404 y la página lo muestra con `notFound()`. Un fallo del backend que no es 404 lanza una excepción, y el archivo `error.tsx` del segmento lo muestra cuando no hay una versión anterior en caché.
+:::
+
+<TourNext
+  to="/docs/tour/05-sesion-y-autenticacion"
+  title="05. Sesión y autenticación"
+  summary="El flujo de login, las cookies httpOnly, las guardas de proxy.ts y el modal de perfil requerido."
+/>
