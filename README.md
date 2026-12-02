@@ -18,7 +18,8 @@ pnpm --dir plp-doc install
 
 | Comando | Qué hace |
 |---|---|
-| `pnpm --dir plp-doc start` | Servidor de desarrollo con recarga en vivo. |
+| `pnpm --dir plp-doc start` | Servidor de desarrollo con recarga en vivo. El buscador no funciona en este modo: el índice solo se genera en el build. |
+| `pnpm --dir plp-doc preview` | Compila y sirve el sitio en `localhost:3001`, con el buscador funcionando. |
 | `pnpm --dir plp-doc build` | Genera el sitio estático en `plp-doc/build`. |
 | `pnpm --dir plp-doc serve` | Sirve el resultado de `build` en local para revisarlo. |
 

@@ -231,5 +231,5 @@ Swiper solo se importa en dos componentes de cliente (`gallery-carousel.tsx` y `
 
 - [Caché y revalidación](/docs/arquitectura/cache-revalidacion): etiquetas, revalidación bajo demanda y qué no se cachea.
 - [UI y estilos](/docs/arquitectura/ui-y-estilos): animaciones y puntos de corte.
-- [Mapa de rutas](/docs/arquitectura/glosario-de-rutas): el tipo de renderizado de cada ruta.
+- [Mapa de rutas](/docs/arquitectura/mapa-de-rutas): el tipo de renderizado de cada ruta.
 - [Observabilidad y analítica](/docs/arquitectura/observabilidad-y-analitica): cómo medir el impacto de un cambio.
