@@ -32,7 +32,12 @@ const config: Config = {
     format: 'detect',
     mermaid: true,
     hooks: {
-      onBrokenMarkdownLinks: 'warn',
+      // SpecKit artifacts also link to backend contracts in plp-fend/docs, which are not
+      // part of this site; those links stay as plain text. Any other broken link warns.
+      onBrokenMarkdownLinks: ({ sourceFilePath, url }) => {
+        if (sourceFilePath.startsWith('specs/') && /(^|\/)docs\//.test(url)) return;
+        console.warn(`[WARNING] Broken Markdown link ${url} in ${sourceFilePath}`);
+      },
     },
   },
 
@@ -86,6 +91,8 @@ const config: Config = {
         routeBasePath: 'artefactos',
         sidebarPath: './sidebarsArtefactos.ts',
         numberPrefixParser: false,
+        // Default excludes drop every `_*/` folder; keep `_source-maps/`, which the plans link to.
+        exclude: ['**/_*.{js,jsx,ts,tsx,md,mdx}', '**/*.test.{js,jsx,ts,tsx}', '**/__tests__/**'],
       },
     ],
   ],
