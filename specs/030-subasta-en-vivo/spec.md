@@ -522,6 +522,8 @@ check.
   byte-for-byte) and send the latest next amount; with no terms available the
   "No se pudieron cargar los términos y condiciones." alert MUST show.
 
+  > **Changed 2026-12-04** (owner): the terms decision and dialog content use the auction detail read with the visitor's Bearer token and no cache (the `/viewer?terms=1` read, as Angular's `liveService.byId()`), falling back to the server props only when that read fails. QA showed the terms-missing alert where Angular opened the terms dialog; the server props come from the anonymous detail in the 60 s Data Cache.
+
 **Balance**
 
 - **FR-019**: The balance MUST be checked through the site's server layer
@@ -725,3 +727,9 @@ check.
   the auction-read failure "No pudimos cargar la subasta." (reused from the
   online detail's error state), and "Subasta finalizada" (FR-008 fallback, only if the LQ13 capture shows
   the close is not resent).
+
+## Change log
+
+- **2026-12-04** (owner): live room terms read from the Bearer viewer detail (`?terms=1`), server props as fallback. Files: features/auctions/writes.ts, features/auctions/types.ts, app/api/auctions/online/[uid]/viewer/route.ts, features/live-auction/api/live-api.ts, features/live-auction/hooks/use-live-offer.ts, features/live-auction/components/live-terms.tsx, features/live-auction/components/live-auction-room.tsx.
+- **2026-12-04** (owner): feed bid rows restored to Angular's layout (gray #eaeaea rounded card, padding 5px 15px, flex centered) so the amount sits next to the alias instead of below it; client QA report. File: features/live-auction/components/live-feed.tsx.
+- **2026-12-04** (owner): the live room page reads the auction detail with the visitor's Bearer token and `cache: "no-store"` (no Data Cache), as Angular's `liveService.byId()`; public detail pages keep ISR. Files: features/auctions/client.ts, app/(standalone)/en-vivo/[uid]/page.tsx.

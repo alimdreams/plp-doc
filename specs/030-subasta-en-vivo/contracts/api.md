@@ -17,6 +17,8 @@ production (SC-009); no automated step ever sends a bid.
 | L5 | `POST /comment/` | Bearer | — (body `{message}` only, LV13) | `comment` handler | **new**, write on QA only by the owner — C13 |
 | — | `GET /billing/balance/` (standing) | Bearer | sanction flag | page + `fetchChannelToken` (`fetchAccountStanding`) | 015, unchanged |
 
+> **2026-12-04 (owner):** the live room page now reads L1 with the visitor's Bearer and `cache: "no-store"` (no Data Cache), as Angular's `liveService.byId()`. The public Data Cache 60 s read of L1 stays for the `live-channel` handler and the public detail pages.
+
 Unused and not ported: `getComments`, pre-offer endpoints, `refreshBalance`
 (map §2.2).
 

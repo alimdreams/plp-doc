@@ -66,7 +66,7 @@ Archivos principales y su papel. Todas las rutas están verificadas en el reposi
 
 | Archivo | Papel |
 | --- | --- |
-| `app/(standalone)/en-vivo/[uid]/page.tsx` | Server Component: uid, sesión, comprobación de sanción, detalle (ISR 60 s) y render de `LiveAuctionRoom` o `LiveLoadError`. |
+| `app/(standalone)/en-vivo/[uid]/page.tsx` | Server Component: uid, sesión, comprobación de sanción, detalle con el Bearer del visitante y sin caché, y render de `LiveAuctionRoom` o `LiveLoadError`. |
 | `app/api/auctions/online/[uid]/live-channel/route.ts` | BFF: devuelve `{mode: "live", url}` con `NEXT_PUBLIC_SOCKET_URL` y ruta `/live/{id}/`. Una llamada por intento. |
 | `app/api/auctions/online/[uid]/allowed/route.ts` | BFF: comprobación de saldo. |
 | `app/api/auctions/online/[uid]/comment/route.ts` | BFF: `POST` del comentario del primer puesto. |
@@ -203,7 +203,7 @@ sequenceDiagram
   alt sancionado
     P-->>B: redirect al detalle online
   end
-  P->>API: detalle de la subasta con Data Cache 60 s
+  P->>API: detalle de la subasta con Bearer del visitante y sin caché
   P-->>B: HTML con LiveAuctionRoom
   B->>BFF: GET online uid allowed
   BFF->>API: GET products uid allowed con Bearer
@@ -425,7 +425,7 @@ Llamadas solo desde el servidor, con `NEXT_PUBLIC_API_URL` como base. Estado seg
 
 | Id | Método y ruta | Autenticación | Uso | Estado |
 | --- | --- | --- | --- | --- |
-| L1 | `GET /products/{uid}/` | Pública, Data Cache 60 s | Detalle de la página y `id` numérico del canal | Existente; `consider_reservation_price` añadido |
+| L1 | `GET /products/{uid}/` | Pública, Data Cache 60 s; en la sala, Bearer y sin caché | Detalle de la página de la sala (Bearer) y `id` numérico del canal (caché pública) | Existente; `consider_reservation_price` añadido |
 | L1b | `GET /products/{uid}/` | Bearer, `no-store` | Estado de cierre del `live-status` | Condicional (C12) |
 | L2 | `GET /products/{uid}/token/` | Bearer (tras leer standing) | Token del socket | Existente |
 | L3 | `wss://…/live/{id}/?token=…` | Token en la consulta | Socket de la sala | Código derivado, sin captura |
@@ -443,7 +443,9 @@ Todos exportan `dynamic = "force-dynamic"` y responden `Cache-Control: private, 
 | `/api/auctions/online/[uid]/comment` | POST | Cuerpo `{message}`; 400 `invalid` si no es texto o si mide 0 o más de 500 caracteres tras recortar. 200 `{ok: true}`. 401 `unauthenticated`. 502 `upstream`. |
 | `/api/auctions/online/[uid]/live-status` | GET | 200 `{closed}`. 401 o 502. Existe en código aunque el gate no esté cerrado. |
 
-Reutilizado sin cambios: `GET /api/auctions/online/[uid]/viewer` (015), que devuelve `hasPreoffer` y `standing`, y `GET /api/auth/expired` (021).
+Reutilizado: `GET /api/auctions/online/[uid]/viewer` (015), que devuelve `hasPreoffer` y `standing`, y `GET /api/auth/expired` (021).
+
+Desde el 2026-12-04, `GET /api/auctions/online/[uid]/viewer?terms=1` añade `terms` (`companySlug`, `termsPdfUrl`, `termsHtml`, `hasVisibleTerms`), leído del mismo detalle con el Bearer del visitante y sin caché. La sala decide con esos términos si abre el diálogo o la alerta, y usa las props del servidor solo si esa lectura no es `ok`. Sin `terms=1` la respuesta no cambia.
 
 ### Contrato del socket (código derivado, sin captura)
 
@@ -506,13 +508,16 @@ Reglas de prueba: no se mockean `fetch` ni la capa de datos del servidor. Los ha
 
 ## Historial de cambios
 
-El spec no tiene notas `> **Changed**`. Estas son las fechas registradas en los artefactos:
+Estas son las fechas registradas en los artefactos y en el spec:
 
 - **2026-11-02:** la captura del gate LQ13 se hará con la sesión única del propietario, como en 029 (`research.md` R15 y `contract-capture.md`).
 - **2026-11-03:** creación del spec (estado Draft) y sesión de clarificaciones con las reglas de entrada, la política de reconexión, la comprobación de saldo, la captura de cierre perdido y la vinculación del comentario.
 - **2026-11-03:** decisión del propietario que revierte LV6 a la paridad con Angular: el importe empieza en 0 y las guardas de pulsación son las de Angular (`spec.md`, Clarifications).
 - **2026-11-03:** la constitución pasa de 2.0.0 a 2.1.0 (principio V y entrada 11 de la bitácora) antes de `/speckit-plan` (`spec.md`, Assumptions).
 - **2026-11-03:** plan, research, data-model y tasks. El resultado de la fase S16 se registra con frames derivados del código, y las tareas de captura T027 a T032 siguen abiertas (`tasks.md`).
+- **2026-12-04:** los términos de la sala se leen con el detalle del visitante (`/viewer?terms=1`) y las props del servidor quedan como respaldo (`spec.md`, FR-018 y Change log).
+- **2026-12-04:** la página de la sala lee el detalle con el Bearer del visitante y sin Data Cache (`cache: "no-store"`), como `liveService.byId()` de Angular. Las páginas públicas de detalle mantienen ISR (`spec.md`, Change log).
+- **2026-12-04:** las filas de oferta del feed recuperan el diseño de Angular (tarjeta gris redondeada, centrada, con el importe junto al alias y no debajo) tras un reporte de QA del cliente (`spec.md`, Change log).
 
 ## Puntos abiertos y discrepancias
 

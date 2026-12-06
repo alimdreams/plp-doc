@@ -78,6 +78,11 @@ reconnection (research R7, slice S15). Otherwise this section is dropped.
 
 - `GET /api/auctions/online/[uid]/viewer` (015) — `hasPreoffer`, `standing`
   through `useViewer(uid)`.
+- **Changed 2026-12-04**: `GET …/viewer?terms=1` also returns `terms`
+  (`companySlug`, `termsPdfUrl`, `termsHtml`, `hasVisibleTerms`) from the same
+  Bearer detail; the live room reads it at entry and decides the terms dialog
+  and alert with it, falling back to the server props only when the read
+  fails. Without `terms=1` the payload is unchanged.
 - `GET /api/auth/expired?returnUrl=` (021) — target of the page when the
   standing read answers 401/403.
 
